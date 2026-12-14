@@ -88,6 +88,8 @@ _llm_file_cfg = _load_llm_config_from_file()
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", _llm_file_cfg.get("base_url", "http://localhost:1234/v1"))
 LLM_API_KEY = os.getenv("LLM_API_KEY", _llm_file_cfg.get("api_key", ""))
+if LLM_API_KEY == "CHANGE_ME":  # placeholder from config.example.yaml — treat as unset
+    LLM_API_KEY = ""
 LLM_MODEL = os.getenv("LLM_MODEL", _llm_file_cfg.get("model_name", "gemma-3-1b-it"))
 LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", str(_llm_file_cfg.get("temperature", 0.8))))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", str(_llm_file_cfg.get("max_tokens", 120))))
