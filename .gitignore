@@ -1,0 +1,21 @@
+# ── Secrets (never commit) ────────────────────────────────────────────
+.env
+config.yaml
+
+# ── Python ────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# ── Generated images (keep the folder, ignore contents) ───────────────
+outputs/*
+!outputs/.gitkeep
+
+# ── OS / editor / logs ────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

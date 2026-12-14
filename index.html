@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI ART — Create</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+
+<style>
+/* ─── TOKENS ──────────────────────────────────────────────── */
+:root {
+  --ink:    #0d0d0d;
+  --paper:  #f5f0e8;
+  --cream:  #ede7d9;
+  --accent: #c8442a;
+  --gold:   #c4982a;
+  --muted:  #7a7060;
+  --border: #d4cfc4;
+  --radius: 6px;
+  --api:    http://localhost:8026;
+  /* --api:     https://unstamped-nonstick-bennie.ngrok-free.dev; */
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── GRAIN TEXTURE ───────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ─── LAYOUT ──────────────────────────────────────────────── */
+.shell {
+  position: relative;
+  z-index: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 32px 80px;
+}
+
+/* ─── HEADER ──────────────────────────────────────────────── */
+header {
+  border-bottom: 2px solid var(--ink);
+  padding: 28px 0 20px;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.logo {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(2.8rem, 5vw, 4.4rem);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.logo span { color: var(--accent); }
+
+.tagline {
+  font-size: 0.78rem;
+  font-weight: 300;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* ─── API STATUS BAR ──────────────────────────────────────── */
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 12px;
+  width: 100%;
+}
+
+.dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #aaa;
+  transition: background 0.4s;
+}
+.dot.ok  { background: #5cb85c; }
+.dot.err { background: var(--accent); }
+
+/* ─── STEP MACHINE ────────────────────────────────────────── */
+.steps {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: 40px;
+}
+
+.step {
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  margin-bottom: 20px;
+  overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.step.active  { border-color: var(--ink);   box-shadow: 4px 4px 0 var(--ink); }
+.step.done    { border-color: var(--gold);   box-shadow: 4px 4px 0 var(--gold); }
+.step.locked  { opacity: 0.45; pointer-events: none; }
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 24px;
+  cursor: default;
+}
+
+.step-num {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--accent);
+  min-width: 36px;
+}
+
+.step-label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.step-value {
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--ink);
+  margin-top: 2px;
+}
+
+.check {
+  margin-left: auto;
+  font-size: 1.2rem;
+  color: var(--gold);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.step.done .check { opacity: 1; }
+
+/* ─── WORD GRID ───────────────────────────────────────────── */
+.word-grid {
+  padding: 0 24px 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.word-btn {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 400;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+  position: relative;
+  overflow: hidden;
+}
+
+.word-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.word-btn:hover { border-color: var(--ink); transform: translateY(-1px); }
+.word-btn:hover::after { opacity: 0.05; }
+
+.word-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+/* skeleton loader */
+.word-btn.skeleton {
+  background: linear-gradient(90deg, var(--cream) 25%, var(--border) 50%, var(--cream) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  color: transparent;
+  pointer-events: none;
+  border-color: var(--border);
+}
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* refresh row */
+.refresh-row {
+  padding: 0 24px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-refresh {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 500;
+  padding: 7px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.btn-refresh:hover { border-color: var(--ink); color: var(--ink); }
+
+/* ─── STYLE PICKER ────────────────────────────────────────── */
+.style-grid {
+  padding: 0 24px 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.style-btn {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.82rem;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.style-btn .icon { font-size: 1.1rem; }
+.style-btn:hover { border-color: var(--ink); }
+.style-btn.selected { border-color: var(--gold); background: #faf6ec; font-weight: 500; }
+
+/* ─── GENERATE BUTTON ─────────────────────────────────────── */
+.generate-wrap {
+  margin-top: 32px;
+  display: flex;
+  justify-content: center;
+}
+
+.btn-generate {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.6rem;
+  letter-spacing: 0.1em;
+  padding: 18px 64px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.1s, box-shadow 0.15s;
+  box-shadow: 5px 5px 0 var(--accent);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-generate:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 5px 5px 0 var(--ink);
+  transform: translate(-1px, -1px);
+}
+
+.btn-generate:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-generate .spin {
+  display: none;
+  width: 18px; height: 18px;
+  border: 2.5px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  margin-right: 12px;
+  vertical-align: middle;
+}
+.btn-generate.loading .spin { display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── RESULT PANEL ────────────────────────────────────────── */
+#result-panel {
+  margin-top: 48px;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.5s, transform 0.5s;
+  pointer-events: none;
+}
+#result-panel.visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.result-header {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 1.3rem;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.result-header::before,
+.result-header::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.result-card {
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.result-image-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--cream);
+  overflow: hidden;
+}
+
+.result-image-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.4s;
+}
+
+.result-image-wrap:hover img { transform: scale(1.015); }
+
+.result-meta {
+  padding: 20px 24px;
+  border-top: 1.5px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.meta-item { display: flex; flex-direction: column; gap: 2px; }
+.meta-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+}
+.meta-value { font-size: 0.9rem; font-weight: 400; }
+
+.sentence-box {
+  grid-column: 1 / -1;
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.result-actions {
+  padding: 16px 24px 20px;
+  display: flex;
+  gap: 10px;
+}
+
+.btn-action {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 9px 18px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  transition: background 0.15s, color 0.15s;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-action:hover { background: var(--ink); color: var(--paper); }
+.btn-action.primary { background: var(--ink); color: var(--paper); }
+.btn-action.primary:hover { background: var(--accent); border-color: var(--accent); }
+
+/* ─── ERROR TOAST ─────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  bottom: 32px;
+  right: 32px;
+  background: var(--accent);
+  color: #fff;
+  padding: 14px 20px;
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  max-width: 340px;
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.3);
+  z-index: 999;
+  transform: translateY(80px);
+  opacity: 0;
+  transition: transform 0.3s, opacity 0.3s;
+}
+.toast.show { transform: none; opacity: 1; }
+
+/* ─── RESPONSIVE ──────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .shell { padding: 0 16px 60px; }
+  .word-grid { grid-template-columns: repeat(2, 1fr); }
+  .result-meta { grid-template-columns: 1fr; }
+  .btn-generate { padding: 16px 40px; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- HEADER -->
+  <header>
+    <div>
+      <div class="logo">AI <span>ART</span></div>
+      <div class="tagline">Pick words · Let AI imagine · Generate</div>
+    </div>
+    <div class="status-bar">
+      <div class="dot" id="api-dot"></div>
+      <span id="api-status">Connecting to API…</span>
+    </div>
+  </header>
+
+  <!-- STEP 1: SUBJECT -->
+  <div class="steps">
+
+    <div class="step active" id="step-subject">
+      <div class="step-head">
+        <div class="step-num">01</div>
+        <div>
+          <div class="step-label">Subject</div>
+          <div class="step-value" id="val-subject">Choose a subject</div>
+        </div>
+        <div class="check">✓</div>
+      </div>
+      <div class="refresh-row">
+        <button class="btn-refresh" onclick="loadSubjects()">↻ Refresh options</button>
+        <select id="count-select" onchange="loadSubjects(parseInt(this.value))" style="font-size:0.72rem;padding:4px 8px;border:1.5px solid var(--border);border-radius:var(--radius);background:var(--cream);color:var(--ink);">
+          <option value="8" selected>8 items</option>
+          <option value="16">16 items</option>
+          <option value="-1">Show all</option>
+        </select>
+        <span id="subject-count" style="font-size:0.72rem;color:var(--muted);"></span>
+      </div>
+      <div class="word-grid" id="grid-subject"></div>
+    </div>
+
+    <!-- STEP 2: VERB -->
+    <div class="step locked" id="step-verb">
+      <div class="step-head">
+        <div class="step-num">02</div>
+        <div>
+          <div class="step-label">Action / Verb</div>
+          <div class="step-value" id="val-verb">Choose an action</div>
+        </div>
+        <div class="check">✓</div>
+      </div>
+      <div class="word-grid" id="grid-verb"></div>
+    </div>
+
+    <!-- STEP 3: OBJECT -->
+    <div class="step locked" id="step-obj">
+      <div class="step-head">
+        <div class="step-num">03</div>
+        <div>
+          <div class="step-label">Object</div>
+          <div class="step-value" id="val-obj">Choose an object</div>
+        </div>
+        <div class="check">✓</div>
+      </div>
+      <div class="word-grid" id="grid-obj"></div>
+    </div>
+
+    <!-- STEP 4: STYLE -->
+    <div class="step locked" id="step-style">
+      <div class="step-head">
+        <div class="step-num">04</div>
+        <div>
+          <div class="step-label">Art Style</div>
+          <div class="step-value" id="val-style">Choose a style</div>
+        </div>
+        <div class="check">✓</div>
+      </div>
+      <div class="style-grid" id="grid-style"></div>
+    </div>
+
+  </div>
+
+  <!-- GENERATE -->
+  <div class="generate-wrap">
+    <button class="btn-generate" id="btn-gen" disabled onclick="generateArt()">
+      <span class="spin"></span>
+      Generate Image
+    </button>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result-panel">
+    <div class="result-header">Result</div>
+    <div class="result-card">
+      <div class="result-image-wrap">
+        <img id="result-img" src="" alt="Generated artwork" />
+      </div>
+      <div class="result-meta">
+        <div class="meta-item">
+          <span class="meta-label">Subject</span>
+          <span class="meta-value" id="rm-subject">—</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Action</span>
+          <span class="meta-value" id="rm-verb">—</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Object</span>
+          <span class="meta-value" id="rm-obj">—</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Style</span>
+          <span class="meta-value" id="rm-style">—</span>
+        </div>
+        <div class="sentence-box" id="rm-sentence"></div>
+      </div>
+      <div class="result-actions">
+        <a id="btn-dl" class="btn-action primary" download="ai-art.png">⬇ Download</a>
+        <button class="btn-action" onclick="resetFlow()">↺ Start Over</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════
+   CONFIG
+════════════════════════════════════════════ */
+// const API ='http://localhost:8026';
+const API = '';
+
+const STYLE_ICONS = {
+  'realistic':      '📷',
+  'anime-style':    '🎌',
+  'cartoonish':     '🎠',
+  'oil-painting':   '🖼️',
+  'watercolor':     '🎨',
+  'pixel-art':      '🕹️',
+  'sketch':         '✏️',
+  'clay-animation': '🧸',
+  'storybook':      '📖',
+  'fantasy':        '🧙',
+};
+
+/* ════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════ */
+const sel = { subject: null, verb: null, obj: null, style: null };
+
+/* ════════════════════════════════════════════
+   UTILS
+════════════════════════════════════════════ */
+function toast(msg, duration = 4000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || res.statusText);
+  }
+  return res.json();
+}
+
+function skeletons(gridId, n = 8) {
+  const g = document.getElementById(gridId);
+  g.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('button');
+    b.className = 'word-btn skeleton';
+    b.textContent = 'Loading…';
+    g.appendChild(b);
+  }
+}
+
+function stepState(id, state) { // 'active' | 'done' | 'locked'
+  const el = document.getElementById(id);
+  el.classList.remove('active', 'done', 'locked');
+  el.classList.add(state);
+}
+
+/* ════════════════════════════════════════════
+   HEALTH CHECK
+════════════════════════════════════════════ */
+async function checkHealth() {
+  try {
+    const data = await apiFetch('/health');
+    const dot  = document.getElementById('api-dot');
+    const txt  = document.getElementById('api-status');
+    dot.className = 'dot ok';
+    const s = data.stats || {};
+    txt.textContent = `API online · ${s.total_subjects ?? '?'} subjects · ${s.total_allowed_combinations ?? '?'} combos`;
+  } catch {
+    document.getElementById('api-dot').className = 'dot err';
+    document.getElementById('api-status').textContent = 'API offline — start backend on :8026';
+  }
+}
+
+/* ════════════════════════════════════════════
+   STEP 1 — SUBJECTS  (uses /word/step1)
+════════════════════════════════════════════ */
+async function loadSubjects(count = 8) {
+  skeletons('grid-subject');
+  sel.subject = null; sel.verb = null; sel.obj = null; sel.style = null;
+  ['val-subject','val-verb','val-obj','val-style'].forEach((id, i) => {
+    document.getElementById(id).textContent = ['Choose a subject','Choose an action','Choose an object','Choose a style'][i];
+  });
+  ['step-verb','step-obj','step-style'].forEach(id => stepState(id, 'locked'));
+  document.getElementById('btn-gen').disabled = true;
+  document.getElementById('grid-verb').innerHTML = '';
+  document.getElementById('grid-obj').innerHTML  = '';
+  document.getElementById('grid-style').innerHTML = '';
+  document.getElementById('subject-count').textContent = '';
+
+  try {
+    const data = await apiFetch('/word/step1?count=' + count);
+    renderWords('grid-subject', data.words, 'subject');
+    document.getElementById('subject-count').textContent =
+      count === -1 ? `Showing all ${data.total_available} subjects` : `Showing ${data.count} of ${data.total_available} subjects`;
+  } catch(e) {
+    toast('Failed to load subjects: ' + e.message);
+    document.getElementById('grid-subject').innerHTML = '<p style="padding:0 24px 16px;color:var(--muted);font-size:0.85rem;">Could not load — is the backend running?</p>';
+  }
+}
+
+/* ════════════════════════════════════════════
+   STEP 2 — VERBS  (uses /word/step2)
+════════════════════════════════════════════ */
+async function loadVerbs(subject, count = 8) {
+  skeletons('grid-verb', 8);
+  stepState('step-verb', 'active');
+  sel.verb = null; sel.obj = null; sel.style = null;
+  document.getElementById('val-verb').textContent  = 'Choose an action';
+  document.getElementById('val-obj').textContent   = 'Choose an object';
+  document.getElementById('val-style').textContent = 'Choose a style';
+  ['step-obj','step-style'].forEach(id => stepState(id,'locked'));
+  document.getElementById('grid-obj').innerHTML   = '';
+  document.getElementById('grid-style').innerHTML = '';
+  document.getElementById('btn-gen').disabled = true;
+
+  try {
+    const data = await apiFetch('/word/step2', {
+      method: 'POST',
+      body: JSON.stringify({ word1: subject, count: count }),
+    });
+    renderWords('grid-verb', data.list2_words, 'verb');
+  } catch(e) { toast('Failed to load verbs: ' + e.message); }
+}
+
+/* ════════════════════════════════════════════
+   STEP 3 — OBJECTS  (uses /word/step3)
+════════════════════════════════════════════ */
+async function loadObjects(subject, verb, count = 8) {
+  skeletons('grid-obj', 8);
+  stepState('step-obj', 'active');
+  sel.obj = null; sel.style = null;
+  document.getElementById('val-obj').textContent   = 'Choose an object';
+  document.getElementById('val-style').textContent = 'Choose a style';
+  stepState('step-style','locked');
+  document.getElementById('grid-style').innerHTML = '';
+  document.getElementById('btn-gen').disabled = true;
+
+  try {
+    const data = await apiFetch('/word/step3', {
+      method: 'POST',
+      body: JSON.stringify({ word1: subject, word2: verb, count: count }),
+    });
+    renderWords('grid-obj', data.list3_words, 'obj');
+  } catch(e) { toast('Failed to load objects: ' + e.message); }
+}
+
+/* ════════════════════════════════════════════
+   STEP 4 — STYLES
+════════════════════════════════════════════ */
+async function loadStyles() {
+  stepState('step-style', 'active');
+  const grid = document.getElementById('grid-style');
+  grid.innerHTML = '';
+
+  try {
+    const data = await apiFetch('/styles');
+    data.styles.forEach(({ key, name }) => {
+      const btn = document.createElement('button');
+      btn.className = 'style-btn' + (sel.style === key ? ' selected' : '');
+      btn.innerHTML = `<span class="icon">${STYLE_ICONS[key] || '🎨'}</span> ${name}`;
+      btn.onclick = () => selectStyle(key, name, btn);
+      grid.appendChild(btn);
+    });
+  } catch(e) { toast('Failed to load styles: ' + e.message); }
+}
+
+/* ════════════════════════════════════════════
+   RENDER WORD BUTTONS
+════════════════════════════════════════════ */
+function renderWords(gridId, words, type) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  words.forEach(word => {
+    const btn = document.createElement('button');
+    btn.className = 'word-btn';
+    btn.textContent = word;
+    btn.onclick = () => selectWord(type, word, btn);
+    grid.appendChild(btn);
+  });
+}
+
+/* ════════════════════════════════════════════
+   SELECTION HANDLERS
+════════════════════════════════════════════ */
+function selectWord(type, word, btn) {
+  const gridId = { subject:'grid-subject', verb:'grid-verb', obj:'grid-obj' }[type];
+  document.querySelectorAll(`#${gridId} .word-btn`).forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+
+  sel[type] = word;
+  const valId = { subject:'val-subject', verb:'val-verb', obj:'val-obj' }[type];
+  document.getElementById(valId).textContent = word;
+  stepState('step-' + (type === 'obj' ? 'obj' : type), 'done');
+
+  // Get current count from dropdown
+  const countSelect = document.getElementById('count-select');
+  const count = countSelect ? parseInt(countSelect.value) : 8;
+
+  if (type === 'subject') {
+    stepState('step-subject', 'done');
+    loadVerbs(word, count);
+  } else if (type === 'verb') {
+    stepState('step-verb', 'done');
+    loadObjects(sel.subject, word, count);
+  } else if (type === 'obj') {
+    stepState('step-obj', 'done');
+    loadStyles();
+  }
+  checkCanGenerate();
+}
+
+function selectStyle(key, name, btn) {
+  document.querySelectorAll('#grid-style .style-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  sel.style = key;
+  document.getElementById('val-style').textContent = name;
+  stepState('step-style', 'done');
+  checkCanGenerate();
+}
+
+function checkCanGenerate() {
+  const ready = sel.subject && sel.verb && sel.obj && sel.style;
+  document.getElementById('btn-gen').disabled = !ready;
+}
+
+/* ════════════════════════════════════════════
+   GENERATE
+════════════════════════════════════════════ */
+async function generateArt() {
+  if (!sel.subject || !sel.verb || !sel.obj || !sel.style) return;
+
+  const btn = document.getElementById('btn-gen');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.childNodes[1].textContent = ' Crafting sentence & generating…'; // text node after spin
+
+  // Hide old result
+  const panel = document.getElementById('result-panel');
+  panel.classList.remove('visible');
+
+  try {
+    const data = await apiFetch('/art/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        style:        sel.style,
+        word1:        sel.subject,
+        word2:        sel.verb,
+        word3:        sel.obj,
+        save_to_disk: true,
+        count:        1,
+      }),
+    });
+
+    const r = data.results[0];
+    const imgSrc = 'data:image/png;base64,' + r.image;
+
+    document.getElementById('result-img').src         = imgSrc;
+    document.getElementById('rm-subject').textContent = r.subject;
+    document.getElementById('rm-verb').textContent    = r.verb;
+    document.getElementById('rm-obj').textContent     = r.object;
+    document.getElementById('rm-style').textContent   = r.style;
+    document.getElementById('rm-sentence').textContent = r.llm_sentence || '—';
+    document.getElementById('btn-dl').href             = imgSrc;
+
+    panel.classList.add('visible');
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  } catch(e) {
+    toast('Generation failed: ' + e.message, 6000);
+  } finally {
+    btn.classList.remove('loading');
+    btn.disabled = false;
+    btn.childNodes[1].textContent = ' Generate Image';
+  }
+}
+
+/* ════════════════════════════════════════════
+   RESET
+════════════════════════════════════════════ */
+function resetFlow() {
+  document.getElementById('result-panel').classList.remove('visible');
+  sel.subject = sel.verb = sel.obj = sel.style = null;
+  loadSubjects();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════ */
+checkHealth();
+loadSubjects();
+</script>
+</body>
+</html>
